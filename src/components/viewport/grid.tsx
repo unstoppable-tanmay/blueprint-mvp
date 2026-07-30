@@ -54,5 +54,5 @@ export function Grid() {
     };
   }, [viewport, showGrid]);
 
-  return <pixiGraphics ref={graphicsRef} />;
+  return <pixiGraphics ref={graphicsRef} draw={() => {}} />;
 }

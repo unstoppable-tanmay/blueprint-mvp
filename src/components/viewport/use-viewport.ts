@@ -13,7 +13,10 @@ export const useViewport = (ref: React.ForwardedRef<Viewport>) => {
   const setViewportRef = (node: Viewport | null) => {
     viewportRef.current = node;
     if (typeof ref === "function") ref(node);
-    else if (ref) ref.current = node;
+    else if (ref) {
+      // eslint-disable-next-line
+      ref.current = node;
+    }
   };
 
   useEffect(() => {
