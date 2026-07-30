@@ -12,6 +12,9 @@ interface DockState {
 
   locked: boolean;
   setLocked: (locked: boolean) => void;
+
+  grid: boolean;
+  toggleGrid: () => void;
 }
 
 export const useDockStore = create<DockState>((set) => ({
@@ -29,4 +32,7 @@ export const useDockStore = create<DockState>((set) => ({
 
   locked: false,
   setLocked: (locked) => set({ locked }),
+
+  grid: false,
+  toggleGrid: () => set((state) => ({ grid: !state.grid })),
 }));

@@ -1,14 +1,15 @@
 "use client";
 
 import { Dock } from "@/components/dock/dock";
+import { ZoomControls } from "@/components/dock/zoom-controls";
 import { Viewport } from "@/components/viewport/viewport";
+import { Grid } from "@/components/viewport/grid";
 import { Application, extend } from "@pixi/react";
 import * as PIXI from "pixi.js";
 import { useRef } from "react";
+import { useDockStore } from "@/store/use-dock-store";
 
 extend({ Graphics: PIXI.Graphics });
-
-import { useDockStore } from "@/store/use-dock-store";
 
 export default function App() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -22,6 +23,7 @@ export default function App() {
     >
       <Application resizeTo={containerRef} backgroundAlpha={0}>
         <Viewport>
+          <Grid />
           <pixiGraphics
             draw={(g) => {
               if (!g || g.destroyed) return;
@@ -33,8 +35,8 @@ export default function App() {
         </Viewport>
       </Application>
 
-      {/* Dock */}
       <Dock />
+      <ZoomControls />
     </div>
   );
 }
