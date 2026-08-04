@@ -27,7 +27,7 @@ export const useViewport = (ref: React.ForwardedRef<Viewport>) => {
       .drag()
       .pinch()
       .wheel({ smooth: 6, percent: 0.2 })
-      .clampZoom({ minScale: 0.001, maxScale: 5 }); // 0.001 lets you zoom out 1000x to see massive architectures
+      .clampZoom({ minScale: 0.01, maxScale: 5 }); // 0.001 lets you zoom out 1000x to see massive architectures
 
     viewport.plugins.pause("drag");
     viewport.plugins.pause("pinch");
