@@ -76,6 +76,7 @@ export function SceneRenderer() {
           if (!cmd.trim()) return;
           const type = cmd[0];
           const args = cmd.slice(1).trim().split(/[, ]+/).map(Number);
+          
           if (type === 'M') {
             g.moveTo(args[0], args[1]);
             lastX = args[0]; lastY = args[1];

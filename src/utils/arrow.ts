@@ -175,8 +175,8 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
 
   if (type === 'curved') {
     const offset = Math.min(100, minDist * 0.3);
-    let cp1 = { x: start.x, y: start.y };
-    let cp2 = { x: end.x, y: end.y };
+    const cp1 = { x: start.x, y: start.y };
+    const cp2 = { x: end.x, y: end.y };
 
     if (bestS.dir === 'up') cp1.y -= offset;
     else if (bestS.dir === 'down') cp1.y += offset;
@@ -201,13 +201,13 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
   const pad = 40; // clearance margin
 
   // Enforce perpendicular start/end steps
-  let startPad = { ...start };
+  const startPad = { ...start };
   if (bestS.dir === 'left') startPad.x -= pad;
   else if (bestS.dir === 'right') startPad.x += pad;
   else if (bestS.dir === 'up') startPad.y -= pad;
   else if (bestS.dir === 'down') startPad.y += pad;
 
-  let endPad = { ...end };
+  const endPad = { ...end };
   if (bestT.dir === 'left') endPad.x -= pad;
   else if (bestT.dir === 'right') endPad.x += pad;
   else if (bestT.dir === 'up') endPad.y -= pad;
