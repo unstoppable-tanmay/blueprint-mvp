@@ -14,6 +14,11 @@ export interface GetArrowPathProps {
   obstacles?: ObstacleRect[];
 }
 
+// ---------------------------------------------------------------------------
+// [COLLISION DETECTION]
+// Checks if a straight line segment between p1 and p2 intersects with a given rectangular obstacle.
+// This is used during the Breadth-First Search (BFS) to prevent the path from crossing through nodes.
+// ---------------------------------------------------------------------------
 function lineIntersectsRect(
   p1: { x: number; y: number },
   p2: { x: number; y: number },
@@ -53,6 +58,12 @@ function lineIntersectsRect(
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// [PATH SIMPLIFICATION]
+// After the BFS finds a grid path, it will contain many small, redundant collinear steps.
+// This function removes points that lie on the same straight horizontal or vertical line,
+// reducing the path to just its critical corner turning points.
+// ---------------------------------------------------------------------------
 function simplifyPoints(points: { x: number; y: number }[]): { x: number; y: number }[] {
   if (points.length <= 2) return points;
 
@@ -86,6 +97,11 @@ function simplifyPoints(points: { x: number; y: number }[]): { x: number; y: num
   return simplified;
 }
 
+// ---------------------------------------------------------------------------
+// [CORNER ROUNDING]
+// Takes a path of sharp 90-degree orthogonal corners and rounds them into smooth bezier curves.
+// It converts `L` (LineTo) corners into `Q` (QuadraticCurveTo) SVG commands.
+// ---------------------------------------------------------------------------
 function pointsToSmoothPath(points: { x: number; y: number }[], r: number): string {
   const simplified = simplifyPoints(points);
   if (simplified.length === 0) return '';
@@ -122,7 +138,15 @@ function pointsToSmoothPath(points: { x: number; y: number }[], r: number): stri
   return path;
 }
 
+// ---------------------------------------------------------------------------
+// [ORTHOGONAL PATH ROUTING ALGORITHM]
+// This is the core engine for calculating orthogonal "step" arrows.
+// It determines the best starting/ending faces on the bounding boxes, creates a navigation grid,
+// and runs a BFS to find the shortest path that avoids obstacles.
+// ---------------------------------------------------------------------------
 export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowPathProps): string {
+  // Helper function to extract bounding box dimensions from either an HTML element or a raw data object.
+  // We use this because `source` and `target` could be actual DOM nodes or just abstract state objects.
   const getBox = (val: any) => {
     if (val && typeof val.getBoundingClientRect === 'function') {
       const rect = val.getBoundingClientRect();
@@ -139,6 +163,8 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
   const sBox = getBox(source);
   const tBox = getBox(target);
 
+  // Calculates the absolute center coordinates for all four faces (top, bottom, left, right) of a bounding box.
+  // These act as the candidate anchor points for the arrow to connect to.
   const getFaceCenters = (box: any) => [
     { x: box.x + box.width / 2, y: box.y, dir: 'up' },
     { x: box.x + box.width / 2, y: box.y + box.height, dir: 'down' },
@@ -153,6 +179,8 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
   let bestT = tPoints[0];
   let minDist = Infinity;
 
+  // We calculate the Euclidean distance between every source face and every target face.
+  // The pair with the absolute shortest straight-line distance wins and becomes our starting/ending anchors.
   for (const sp of sPoints) {
     for (const tp of tPoints) {
       const dx = tp.x - sp.x;
@@ -198,9 +226,12 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
     return !isSource && !isTarget;
   });
 
+  // `pad` defines how far the arrow must travel straight outwards from the box before it is allowed to turn.
+  // This ensures the arrow doesn't immediately clip into the corner of the node it is connected to.
   const pad = 40; // clearance margin
 
   // Enforce perpendicular start/end steps
+  // We offset the true start/end points by `pad` in the direction of their face's normal.
   const startPad = { ...start };
   if (bestS.dir === 'left') startPad.x -= pad;
   else if (bestS.dir === 'right') startPad.x += pad;
@@ -214,6 +245,8 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
   else if (bestT.dir === 'down') endPad.y += pad;
 
   // Construct grid coordinates
+  // We collect all critical X and Y coordinates (start, end, obstacle corners) 
+  // into Sets to form a non-uniform 2D grid for the BFS algorithm.
   const xs = new Set<number>([start.x, startPad.x, endPad.x, end.x]);
   const ys = new Set<number>([start.y, startPad.y, endPad.y, end.y]);
 
@@ -224,14 +257,21 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
     ys.add(obs.y + obs.height + pad);
   }
 
+  // Sort the grid coordinates so we can traverse them logically step by step
   const sortedXs = Array.from(xs).sort((a, b) => a - b);
   const sortedYs = Array.from(ys).sort((a, b) => a - b);
 
+  // Find the grid indices of our start and end padding points
   const startIdxX = sortedXs.indexOf(startPad.x);
   const startIdxY = sortedYs.indexOf(startPad.y);
   const endIdxX = sortedXs.indexOf(endPad.x);
   const endIdxY = sortedYs.indexOf(endPad.y);
 
+  // ---------------------------------------------------------------------------
+  // [BREADTH-FIRST SEARCH (BFS)]
+  // We explore the grid outward from the start point to find the shortest
+  // unblocked path to the end point.
+  // ---------------------------------------------------------------------------
   // BFS Queue: [xIdx, yIdx, pathPoints]
   const queue: [number, number, { x: number; y: number }[]][] = [];
   queue.push([startIdxX, startIdxY, [start, startPad]]);
@@ -251,7 +291,7 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
 
     const currentCoord = { x: sortedXs[cx], y: sortedYs[cy] };
 
-    // Move to adjacent grid points
+    // Move to adjacent grid points (up, down, left, right)
     const moves = [
       [cx - 1, cy],
       [cx + 1, cy],
@@ -268,6 +308,7 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
       const nextCoord = { x: sortedXs[nx], y: sortedYs[ny] };
 
       // Check if line segment intersects any obstacle
+      // If it collides with a node, this path is immediately abandoned
       let intersects = false;
       for (const obs of activeObstacles) {
         if (lineIntersectsRect(currentCoord, nextCoord, obs)) {
@@ -278,6 +319,7 @@ export function getArrowPath({ source, target, type, obstacles = [] }: GetArrowP
 
       if (!intersects) {
         visited.add(key);
+        // Push the new coordinate to the path and enqueue it for further exploration
         queue.push([nx, ny, [...currentPath, nextCoord]]);
       }
     }

@@ -11,7 +11,12 @@ export function SceneRenderer() {
   const selectedNodeIds = useCanvasStore((state) => state.selectedNodeIds);
   const selectNode = useCanvasStore((state) => state.selectNode);
 
-  // Reusable node background
+  // ---------------------------------------------------------------------------
+  // [NODE BACKGROUND RENDERING LOGIC]
+  // This function draws the visual rectangle for each node.
+  // It handles dynamic theming based on node type (system, actor, etc.)
+  // and dynamically draws the blue selection box and anchor points if selected.
+  // ---------------------------------------------------------------------------
   const drawNodeBackground = useCallback(
     (g: Graphics, node: Node, isSelected: boolean) => {
       g.clear();
@@ -20,8 +25,11 @@ export function SceneRenderer() {
       const strokeColor = isSelected ? 0x3b82f6 : theme.borderColor;
       const strokeWidth = isSelected ? 3 : 2;
 
+      // Draw a rounded rectangle for the node body (8px corner radius)
       g.roundRect(0, 0, node.dimensions.width, node.dimensions.height, 8);
+      // Fill the body with the background color defined by the theme
       g.fill({ color: theme.backgroundColor });
+      // Apply the stroke (border). Blue and thicker if selected, otherwise standard theme border
       g.stroke({ width: strokeWidth, color: strokeColor });
 
       if (isSelected) {
@@ -34,16 +42,24 @@ export function SceneRenderer() {
           { ax: 0, ay: height / 2 }, // Left
         ];
 
+        // Draw a small 5px radius circle at each anchor point
         anchors.forEach(({ ax, ay }) => {
           g.circle(ax, ay, 5);
         });
+        // Fill the anchor circles with white
         g.fill({ color: 0xffffff });
+        // Give the anchor circles a blue border to match the selection stroke
         g.stroke({ width: 2, color: 0x3b82f6 });
       }
     },
     [],
   );
 
+  // ---------------------------------------------------------------------------
+  // [EDGE & ARROW RENDERING LOGIC]
+  // This function redraws all edges every time a node moves (triggered by Zustand state change).
+  // It loops through all edges, finds their source and target nodes, and calculates the path.
+  // ---------------------------------------------------------------------------
   const drawEdges = useCallback((g: Graphics, edges: Edge[], nodes: Node[]) => {
     g.clear();
 
@@ -55,7 +71,15 @@ export function SceneRenderer() {
 
       const arrowHeadSize = 10;
 
+      // ---------------------------------------------------------------------------
+      // [STEP ARROW LOGIC]
+      // Step arrows use an orthogonal pathfinding algorithm (A* / BFS style).
+      // They avoid other nodes ("obstacles") on the canvas.
+      // ---------------------------------------------------------------------------
       if (edge.type === "step") {
+        // Calculate the orthogonal SVG path string. 
+        // We pass the full source and target dimensions so the algorithm knows the size of the boxes to navigate around.
+        // We also map all nodes as 'obstacles' so the path doesn't cut through them.
         const svgPath = getArrowPath({
           source: { ...sourceNode.position, ...sourceNode.dimensions },
           target: { ...targetNode.position, ...targetNode.dimensions },
@@ -71,22 +95,25 @@ export function SceneRenderer() {
         let lastX = 0, lastY = 0;
         let finalAngle = 0;
 
+        // Parse the SVG path string into PixiJS Graphics commands
         const commands = svgPath.trim().split(/(?=[MLQ])/);
         commands.forEach(cmd => {
           if (!cmd.trim()) return;
           const type = cmd[0];
           const args = cmd.slice(1).trim().split(/[, ]+/).map(Number);
           
-          if (type === 'M') {
+          if (type === 'M') { // MoveTo command
             g.moveTo(args[0], args[1]);
             lastX = args[0]; lastY = args[1];
-          } else if (type === 'L') {
+          } else if (type === 'L') { // LineTo command
+            // Calculate the angle of the line segment so the arrowhead knows which way to point
             if (args[0] !== lastX || args[1] !== lastY) {
               finalAngle = Math.atan2(args[1] - lastY, args[0] - lastX);
             }
             g.lineTo(args[0], args[1]);
             lastX = args[0]; lastY = args[1];
-          } else if (type === 'Q') {
+          } else if (type === 'Q') { // Quadratic Bezier Curve command (for rounded corners)
+            // The angle at the end of the curve is the angle between the control point and the end point
             if (args[2] !== args[0] || args[3] !== args[1]) {
               finalAngle = Math.atan2(args[3] - args[1], args[2] - args[0]);
             }
@@ -95,26 +122,37 @@ export function SceneRenderer() {
           }
         });
 
+        // Apply a stroke to the entire generated path
         g.stroke({ width: 2, color: 0x9ca3af });
 
         // Draw arrow head
+        // A helper function to rotate a 2D point around the origin (0,0) by `finalAngle`.
+        // This ensures the arrowhead aligns with the final direction of the line.
         const rotatePoint = (x: number, y: number) => ({
           x: x * Math.cos(finalAngle) - y * Math.sin(finalAngle),
           y: x * Math.sin(finalAngle) + y * Math.cos(finalAngle),
         });
 
-        // Tip is at (0,0), wings go backwards along the path
-        const p1 = rotatePoint(-arrowHeadSize * 2, -arrowHeadSize);
-        const p2 = rotatePoint(0, 0); // Tip
-        const p3 = rotatePoint(-arrowHeadSize * 2, arrowHeadSize);
+        // Tip is planted exactly at the target point (0,0), and the wings stretch backwards along the path.
+        // Multiplying arrowHeadSize by 2 ensures the arrowhead is long enough to look proportional.
+        const p1 = rotatePoint(-arrowHeadSize * 2, -arrowHeadSize); // Top wing
+        const p2 = rotatePoint(0, 0); // Tip of the arrow
+        const p3 = rotatePoint(-arrowHeadSize * 2, arrowHeadSize); // Bottom wing
 
+        // Draw the filled triangle for the arrowhead at the final target coordinates (lastX, lastY)
         g.moveTo(lastX + p1.x, lastY + p1.y);
         g.lineTo(lastX + p2.x, lastY + p2.y);
         g.lineTo(lastX + p3.x, lastY + p3.y);
+        // Fill the arrowhead with the same color as the stroke
         g.fill({ color: 0x9ca3af });
         return;
       }
 
+      // ---------------------------------------------------------------------------
+      // [STRAIGHT / CURVED ARROW LOGIC]
+      // Uses `curved-arrows` library to calculate the mathematically optimal anchor points
+      // on the perimeter of the bounding boxes, returning bezier curve coordinates.
+      // ---------------------------------------------------------------------------
       const arrow = getBoxToBoxArrow(
         sourceNode.position.x,
         sourceNode.position.y,
@@ -128,32 +166,38 @@ export function SceneRenderer() {
       );
 
       const [sx, sy, c1x, c1y, c2x, c2y, ex, ey, ae] = arrow;
+      // Calculate the tangent angle of the arrow as it enters the target box. 
+      // 'ae' is returned by curved-arrows as degrees, we convert it to radians.
       let angleInRads = (ae * Math.PI) / 180;
 
+      // Start drawing at the calculated source anchor point
       g.moveTo(sx, sy);
 
       if (edge.type === "straight") {
-        // Draw straight line between the optimal anchors
+        // For straight arrows, we ignore the bezier control points and draw a direct line to the end anchor
         g.lineTo(ex, ey);
-        // For a straight line, override the angle to directly point from start to end
+        // We override the angle to perfectly match the straight line trajectory
         angleInRads = Math.atan2(ey - sy, ex - sx);
       } else {
-        // Draw bezier curve
+        // Draw the bezier curve using the control points provided by the library
         g.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
       }
 
+      // Apply the stroke color to the edge path
       g.stroke({ width: 2, color: 0x9ca3af }); // Tailwind gray-400
 
-      // Draw arrow head
+      // Draw arrow head using the same rotation matrix math as above
       const rotatePoint = (x: number, y: number) => ({
         x: x * Math.cos(angleInRads) - y * Math.sin(angleInRads),
         y: x * Math.sin(angleInRads) + y * Math.cos(angleInRads),
       });
 
+      // Here the arrowhead is pushed slightly off-center depending on the curve angle
       const p1 = rotatePoint(0, -arrowHeadSize);
       const p2 = rotatePoint(arrowHeadSize * 2, 0);
       const p3 = rotatePoint(0, arrowHeadSize);
 
+      // Draw and fill the triangle
       g.moveTo(ex + p1.x, ey + p1.y);
       g.lineTo(ex + p2.x, ey + p2.y);
       g.lineTo(ex + p3.x, ey + p3.y);
