@@ -3,7 +3,6 @@
 import { Dock } from "@/components/dock/dock";
 import { ZoomControls } from "@/components/dock/zoom-controls";
 import { Viewport } from "@/components/viewport/viewport";
-import { Grid } from "@/components/viewport/grid";
 import { Application, extend } from "@pixi/react";
 import * as PIXI from "pixi.js";
 import { useRef } from "react";
@@ -44,7 +43,6 @@ export default function App() {
               g.endFill();
             }}
           />
-          <Grid />
           <SceneRenderer />
         </Viewport>
       </Application>

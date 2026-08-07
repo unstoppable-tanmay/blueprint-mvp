@@ -8,10 +8,6 @@ export const useDock = () => {
     activeDragging,
     selecting,
     activeSelecting,
-    commenting,
-    activeCommenting,
-    locked,
-    setLocked,
   } = useDockStore();
 
   const { viewport } = useViewportStore();
@@ -29,18 +25,10 @@ export const useDock = () => {
         activeSelecting();
         viewport.plugins.pause("drag");
         break;
-      case "commenting":
-        activeCommenting();
-        break;
-      case "locked":
-        setLocked(!locked);
-        break;
     }
   };
 
-  const previousTool = React.useRef<
-    "selecting" | "commenting" | "dragging" | null
-  >(null);
+  const previousTool = React.useRef<"selecting" | "dragging" | null>(null);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -51,7 +39,6 @@ export const useDock = () => {
         // Save current tool state before switching to dragging
         const state = useDockStore.getState();
         if (state.selecting) previousTool.current = "selecting";
-        else if (state.commenting) previousTool.current = "commenting";
         else previousTool.current = "dragging";
 
         activeDragging();
@@ -71,9 +58,6 @@ export const useDock = () => {
         if (previousTool.current === "selecting") {
           activeSelecting();
           currentViewport && currentViewport.plugins.pause("drag");
-        } else if (previousTool.current === "commenting") {
-          activeCommenting();
-          currentViewport && currentViewport.plugins.pause("drag");
         } else {
           activeDragging();
           currentViewport && currentViewport.plugins.resume("drag");
@@ -90,13 +74,11 @@ export const useDock = () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [activeDragging, activeSelecting, activeCommenting]);
+  }, [activeDragging, activeSelecting]);
 
   return {
     dragging,
     selecting,
-    commenting,
-    locked,
 
     onClickHandler,
   };

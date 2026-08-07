@@ -37,6 +37,9 @@ interface CanvasState {
   updateNodePosition: (id: string, x: number, y: number) => void;
   selectNode: (id: string, multi?: boolean) => void;
   clearSelection: () => void;
+
+  sceneContainer: any | null;
+  setSceneContainer: (container: any | null) => void;
 }
 
 export const useCanvasStore = create<CanvasState>((set) => ({
@@ -64,4 +67,7 @@ export const useCanvasStore = create<CanvasState>((set) => ({
   }),
   
   clearSelection: () => set({ selectedNodeIds: [] }),
+
+  sceneContainer: null,
+  setSceneContainer: (container) => set({ sceneContainer: container }),
 }));

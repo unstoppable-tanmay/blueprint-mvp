@@ -1,7 +1,8 @@
 import { Edge, Node, useCanvasStore } from "@/store/use-canvas-store";
+import { useViewportStore } from "@/store/use-viewport-store";
 import { getThemeForNode } from "@/theme/components";
-import { getBoxToBoxArrow } from "curved-arrows";
 import { getArrowPath } from "@/utils/arrow";
+import { getBoxToBoxArrow } from "curved-arrows";
 import { Graphics, TextStyle } from "pixi.js";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -9,7 +10,6 @@ export function SceneRenderer() {
   const nodes = useCanvasStore((state) => state.nodes);
   const edges = useCanvasStore((state) => state.edges);
   const selectedNodeIds = useCanvasStore((state) => state.selectedNodeIds);
-  const selectNode = useCanvasStore((state) => state.selectNode);
 
   // ---------------------------------------------------------------------------
   // [NODE BACKGROUND RENDERING LOGIC]
@@ -71,54 +71,62 @@ export function SceneRenderer() {
 
       const arrowHeadSize = 10;
 
-      // ---------------------------------------------------------------------------
-      // [STEP ARROW LOGIC]
-      // Step arrows use an orthogonal pathfinding algorithm (A* / BFS style).
-      // They avoid other nodes ("obstacles") on the canvas.
-      // ---------------------------------------------------------------------------
+      // Helper to convert center-based node position to top-left bounding box for pathfinding
+      const getTopLeftBounds = (n: Node) => ({
+        x: n.position.x - n.dimensions.width / 2,
+        y: n.position.y - n.dimensions.height / 2,
+        width: n.dimensions.width,
+        height: n.dimensions.height,
+      });
+
+      const sourceBox = getTopLeftBounds(sourceNode);
+      const targetBox = getTopLeftBounds(targetNode);
+
       if (edge.type === "step") {
-        // Calculate the orthogonal SVG path string. 
+        // Calculate the orthogonal SVG path string.
         // We pass the full source and target dimensions so the algorithm knows the size of the boxes to navigate around.
         // We also map all nodes as 'obstacles' so the path doesn't cut through them.
         const svgPath = getArrowPath({
-          source: { ...sourceNode.position, ...sourceNode.dimensions },
-          target: { ...targetNode.position, ...targetNode.dimensions },
+          source: sourceBox,
+          target: targetBox,
           type: "step",
-          obstacles: nodes.map(n => ({
-            x: n.position.x,
-            y: n.position.y,
-            width: n.dimensions.width,
-            height: n.dimensions.height
-          }))
+          obstacles: nodes.map(getTopLeftBounds),
         });
 
-        let lastX = 0, lastY = 0;
+        let lastX = 0,
+          lastY = 0;
         let finalAngle = 0;
 
         // Parse the SVG path string into PixiJS Graphics commands
         const commands = svgPath.trim().split(/(?=[MLQ])/);
-        commands.forEach(cmd => {
+        commands.forEach((cmd) => {
           if (!cmd.trim()) return;
           const type = cmd[0];
           const args = cmd.slice(1).trim().split(/[, ]+/).map(Number);
-          
-          if (type === 'M') { // MoveTo command
+
+          if (type === "M") {
+            // MoveTo command
             g.moveTo(args[0], args[1]);
-            lastX = args[0]; lastY = args[1];
-          } else if (type === 'L') { // LineTo command
+            lastX = args[0];
+            lastY = args[1];
+          } else if (type === "L") {
+            // LineTo command
             // Calculate the angle of the line segment so the arrowhead knows which way to point
             if (args[0] !== lastX || args[1] !== lastY) {
               finalAngle = Math.atan2(args[1] - lastY, args[0] - lastX);
             }
             g.lineTo(args[0], args[1]);
-            lastX = args[0]; lastY = args[1];
-          } else if (type === 'Q') { // Quadratic Bezier Curve command (for rounded corners)
+            lastX = args[0];
+            lastY = args[1];
+          } else if (type === "Q") {
+            // Quadratic Bezier Curve command (for rounded corners)
             // The angle at the end of the curve is the angle between the control point and the end point
             if (args[2] !== args[0] || args[3] !== args[1]) {
               finalAngle = Math.atan2(args[3] - args[1], args[2] - args[0]);
             }
             g.quadraticCurveTo(args[0], args[1], args[2], args[3]);
-            lastX = args[2]; lastY = args[3];
+            lastX = args[2];
+            lastY = args[3];
           }
         });
 
@@ -153,20 +161,21 @@ export function SceneRenderer() {
       // Uses `curved-arrows` library to calculate the mathematically optimal anchor points
       // on the perimeter of the bounding boxes, returning bezier curve coordinates.
       // ---------------------------------------------------------------------------
+      // ---------------------------------------------------------------------------
       const arrow = getBoxToBoxArrow(
-        sourceNode.position.x,
-        sourceNode.position.y,
-        sourceNode.dimensions.width,
-        sourceNode.dimensions.height,
-        targetNode.position.x,
-        targetNode.position.y,
-        targetNode.dimensions.width,
-        targetNode.dimensions.height,
+        sourceBox.x,
+        sourceBox.y,
+        sourceBox.width,
+        sourceBox.height,
+        targetBox.x,
+        targetBox.y,
+        targetBox.width,
+        targetBox.height,
         { padEnd: arrowHeadSize },
       );
 
       const [sx, sy, c1x, c1y, c2x, c2y, ex, ey, ae] = arrow;
-      // Calculate the tangent angle of the arrow as it enters the target box. 
+      // Calculate the tangent angle of the arrow as it enters the target box.
       // 'ae' is returned by curved-arrows as degrees, we convert it to radians.
       let angleInRads = (ae * Math.PI) / 180;
 
@@ -205,8 +214,16 @@ export function SceneRenderer() {
     });
   }, []);
 
+  const setSceneContainer = useCanvasStore((state) => state.setSceneContainer);
+  const containerRef = useRef<any>(null);
+
+  useEffect(() => {
+    setSceneContainer(containerRef.current);
+    return () => setSceneContainer(null);
+  }, [setSceneContainer]);
+
   return (
-    <pixiContainer sortableChildren={true}>
+    <pixiContainer ref={containerRef} sortableChildren={true}>
       {/* 
         EDGES LAYER
         Rendered with zIndex=0, so it naturally sits behind the nodes.
@@ -245,6 +262,7 @@ function DraggableNode({
   const updateNodePosition = useCanvasStore(
     (state) => state.updateNodePosition,
   );
+  const { viewport } = useViewportStore();
   const theme = getThemeForNode(node.type);
 
   const state = useRef({
@@ -257,7 +275,7 @@ function DraggableNode({
 
   useEffect(() => {
     const onWindowPointerMove = (e: PointerEvent) => {
-      const parentScale = containerRef.current?.parent?.scale?.x || 1;
+      const parentScale = viewport?.scale.x || 1;
 
       if (state.current.isDragging && containerRef.current) {
         const dx = (e.clientX - state.current.startX) / parentScale;
@@ -286,7 +304,7 @@ function DraggableNode({
       window.removeEventListener("pointermove", onWindowPointerMove);
       window.removeEventListener("pointerup", onWindowPointerUp);
     };
-  }, [node.id, updateNodePosition]);
+  }, [node.id, updateNodePosition, viewport]);
 
   const onPointerDown = useCallback(
     (e: any) => {
@@ -307,6 +325,10 @@ function DraggableNode({
       ref={containerRef}
       x={node.position.x}
       y={node.position.y}
+      pivot={{
+        x: node.dimensions.width / 2,
+        y: node.dimensions.height / 2,
+      }}
       zIndex={1}
       eventMode="static"
       cursor="pointer"

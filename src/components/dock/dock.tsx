@@ -1,32 +1,11 @@
 import { useViewportStore } from "@/store/use-viewport-store";
-import {
-  Group,
-  Hand,
-  Lock,
-  LockOpen,
-  MessageCircleMore,
-  MousePointer2,
-  MoveRight,
-  Grid,
-  LocateFixed,
-} from "lucide-react";
+import { Hand, MousePointer2, LocateFixed } from "lucide-react";
 import { Divider } from "../common/divider";
 import { useDock } from "./use-dock";
-import { useDockStore } from "@/store/use-dock-store";
 import * as PIXI from "pixi.js";
 
 export function Dock() {
-  const {
-    dragging,
-    selecting,
-    commenting,
-    locked,
-
-    onClickHandler,
-  } = useDock();
-
-  const grid = useDockStore((state) => state.grid);
-  const toggleGrid = useDockStore((state) => state.toggleGrid);
+  const { dragging, selecting, onClickHandler } = useDock();
 
   const { viewport, isFar, setIsFar } = useViewportStore();
 
@@ -68,13 +47,6 @@ export function Dock() {
       </div>
 
       <div className="flex flex-row items-center justify-center bg-white backdrop-blur-md p-2 px-3 gap-2 rounded-2xl shadow-xl shadow-black/10 border border-gray-200 [&>button]:cursor-pointer relative">
-        <button className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-800">
-          <MoveRight size={16} strokeWidth={1.5} />
-        </button>
-        <button className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-800">
-          <Group size={16} strokeWidth={1.5} />
-        </button>
-        <Divider />
         <button
           onClick={onClickHandler}
           name="selecting"
@@ -96,43 +68,6 @@ export function Dock() {
           }`}
         >
           <Hand size={16} strokeWidth={1.5} />
-        </button>
-        <button
-          onClick={onClickHandler}
-          name="commenting"
-          className={`p-1.5 rounded-lg transition-colors ${
-            commenting
-              ? "bg-blue-100 text-blue-600"
-              : "hover:bg-gray-100 text-gray-500 hover:text-gray-800"
-          }`}
-        >
-          <MessageCircleMore size={16} strokeWidth={1.5} />
-        </button>
-        <Divider />
-        <button
-          onClick={onClickHandler}
-          name="locked"
-          className={`p-1.5 rounded-lg transition-colors ${
-            locked
-              ? "bg-blue-100 text-blue-600"
-              : "hover:bg-gray-100 text-gray-500 hover:text-gray-800"
-          }`}
-        >
-          {locked ? (
-            <Lock size={16} strokeWidth={1.5} />
-          ) : (
-            <LockOpen size={16} strokeWidth={1.5} />
-          )}
-        </button>
-        <button
-          onClick={toggleGrid}
-          className={`p-1.5 rounded-lg transition-colors ${
-            grid
-              ? "bg-blue-100 text-blue-600"
-              : "hover:bg-gray-100 text-gray-500 hover:text-gray-800"
-          }`}
-        >
-          <Grid size={16} strokeWidth={1.5} />
         </button>
       </div>
     </div>
