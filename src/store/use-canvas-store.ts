@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import mockScene from "../data/mock-scene.json";
 
-export type NodeType = "actor" | "system" | "container" | "component" | "custom";
+export type NodeType = "input" | "markdown" | "agent" | "reddit" | "output" | "custom";
 
 export interface Node {
   id: string;
@@ -35,6 +35,7 @@ interface CanvasState {
   setNodes: (nodes: Node[]) => void;
   setEdges: (edges: Edge[]) => void;
   updateNodePosition: (id: string, x: number, y: number) => void;
+  updateNodeData: (id: string, data: Partial<Node>) => void;
   selectNode: (id: string, multi?: boolean) => void;
   clearSelection: () => void;
 
@@ -53,6 +54,12 @@ export const useCanvasStore = create<CanvasState>((set) => ({
   updateNodePosition: (id, x, y) => set((state) => ({
     nodes: state.nodes.map(node => 
       node.id === id ? { ...node, position: { x, y } } : node
+    )
+  })),
+
+  updateNodeData: (id, data) => set((state) => ({
+    nodes: state.nodes.map(node => 
+      node.id === id ? { ...node, ...data } : node
     )
   })),
   

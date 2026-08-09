@@ -60,159 +60,167 @@ export function SceneRenderer() {
   // This function redraws all edges every time a node moves (triggered by Zustand state change).
   // It loops through all edges, finds their source and target nodes, and calculates the path.
   // ---------------------------------------------------------------------------
-  const drawEdges = useCallback((g: Graphics, edges: Edge[], nodes: Node[]) => {
-    g.clear();
+  const calculateEdgePaths = useCallback((edges: Edge[], nodes: Node[]) => {
+    // Helper to convert center-based node position to top-left bounding box
+    const getTopLeftBounds = (n: Node) => ({
+      x: n.position.x - n.dimensions.width / 2,
+      y: n.position.y - n.dimensions.height / 2,
+      width: n.dimensions.width,
+      height: n.dimensions.height,
+    });
 
-    edges.forEach((edge) => {
+    // -------------------------------------------------------------------------
+    // 1. Calculate Base Curves
+    // We use the `curved-arrows` library (`getBoxToBoxArrow`) as our baseline.
+    // This library intelligently finds the shortest path between two bounding boxes,
+    // automatically selecting the optimal sides (e.g. Right side to Left side).
+    // It returns the start/end anchor points and bezier control points.
+    // -------------------------------------------------------------------------
+    const edgeData = edges.map((edge) => {
       const sourceNode = nodes.find((n) => n.id === edge.sourceId);
       const targetNode = nodes.find((n) => n.id === edge.targetId);
-
-      if (!sourceNode || !targetNode) return;
-
-      const arrowHeadSize = 10;
-
-      // Helper to convert center-based node position to top-left bounding box for pathfinding
-      const getTopLeftBounds = (n: Node) => ({
-        x: n.position.x - n.dimensions.width / 2,
-        y: n.position.y - n.dimensions.height / 2,
-        width: n.dimensions.width,
-        height: n.dimensions.height,
-      });
+      if (!sourceNode || !targetNode) return null;
 
       const sourceBox = getTopLeftBounds(sourceNode);
       const targetBox = getTopLeftBounds(targetNode);
 
-      if (edge.type === "step") {
-        // Calculate the orthogonal SVG path string.
-        // We pass the full source and target dimensions so the algorithm knows the size of the boxes to navigate around.
-        // We also map all nodes as 'obstacles' so the path doesn't cut through them.
-        const svgPath = getArrowPath({
-          source: sourceBox,
-          target: targetBox,
-          type: "step",
-          obstacles: nodes.map(getTopLeftBounds),
-        });
-
-        let lastX = 0,
-          lastY = 0;
-        let finalAngle = 0;
-
-        // Parse the SVG path string into PixiJS Graphics commands
-        const commands = svgPath.trim().split(/(?=[MLQ])/);
-        commands.forEach((cmd) => {
-          if (!cmd.trim()) return;
-          const type = cmd[0];
-          const args = cmd.slice(1).trim().split(/[, ]+/).map(Number);
-
-          if (type === "M") {
-            // MoveTo command
-            g.moveTo(args[0], args[1]);
-            lastX = args[0];
-            lastY = args[1];
-          } else if (type === "L") {
-            // LineTo command
-            // Calculate the angle of the line segment so the arrowhead knows which way to point
-            if (args[0] !== lastX || args[1] !== lastY) {
-              finalAngle = Math.atan2(args[1] - lastY, args[0] - lastX);
-            }
-            g.lineTo(args[0], args[1]);
-            lastX = args[0];
-            lastY = args[1];
-          } else if (type === "Q") {
-            // Quadratic Bezier Curve command (for rounded corners)
-            // The angle at the end of the curve is the angle between the control point and the end point
-            if (args[2] !== args[0] || args[3] !== args[1]) {
-              finalAngle = Math.atan2(args[3] - args[1], args[2] - args[0]);
-            }
-            g.quadraticCurveTo(args[0], args[1], args[2], args[3]);
-            lastX = args[2];
-            lastY = args[3];
-          }
-        });
-
-        // Apply a stroke to the entire generated path
-        g.stroke({ width: 2, color: 0x9ca3af });
-
-        // Draw arrow head
-        // A helper function to rotate a 2D point around the origin (0,0) by `finalAngle`.
-        // This ensures the arrowhead aligns with the final direction of the line.
-        const rotatePoint = (x: number, y: number) => ({
-          x: x * Math.cos(finalAngle) - y * Math.sin(finalAngle),
-          y: x * Math.sin(finalAngle) + y * Math.cos(finalAngle),
-        });
-
-        // Tip is planted exactly at the target point (0,0), and the wings stretch backwards along the path.
-        // Multiplying arrowHeadSize by 2 ensures the arrowhead is long enough to look proportional.
-        const p1 = rotatePoint(-arrowHeadSize * 2, -arrowHeadSize); // Top wing
-        const p2 = rotatePoint(0, 0); // Tip of the arrow
-        const p3 = rotatePoint(-arrowHeadSize * 2, arrowHeadSize); // Bottom wing
-
-        // Draw the filled triangle for the arrowhead at the final target coordinates (lastX, lastY)
-        g.moveTo(lastX + p1.x, lastY + p1.y);
-        g.lineTo(lastX + p2.x, lastY + p2.y);
-        g.lineTo(lastX + p3.x, lastY + p3.y);
-        // Fill the arrowhead with the same color as the stroke
-        g.fill({ color: 0x9ca3af });
-        return;
-      }
-
-      // ---------------------------------------------------------------------------
-      // [STRAIGHT / CURVED ARROW LOGIC]
-      // Uses `curved-arrows` library to calculate the mathematically optimal anchor points
-      // on the perimeter of the bounding boxes, returning bezier curve coordinates.
-      // ---------------------------------------------------------------------------
-      // ---------------------------------------------------------------------------
       const arrow = getBoxToBoxArrow(
-        sourceBox.x,
-        sourceBox.y,
-        sourceBox.width,
-        sourceBox.height,
-        targetBox.x,
-        targetBox.y,
-        targetBox.width,
-        targetBox.height,
-        { padEnd: arrowHeadSize },
+        sourceBox.x, sourceBox.y, sourceBox.width, sourceBox.height,
+        targetBox.x, targetBox.y, targetBox.width, targetBox.height,
+        { padEnd: 0, padStart: 0 },
       );
 
-      const [sx, sy, c1x, c1y, c2x, c2y, ex, ey, ae] = arrow;
-      // Calculate the tangent angle of the arrow as it enters the target box.
-      // 'ae' is returned by curved-arrows as degrees, we convert it to radians.
-      let angleInRads = (ae * Math.PI) / 180;
+      return { edge, sourceNode, targetNode, sourceBox, targetBox, arrow };
+    }).filter(Boolean) as any[];
 
-      // Start drawing at the calculated source anchor point
-      g.moveTo(sx, sy);
+    // Helper to identify which side a point is on
+    const getSide = (x: number, y: number, box: any) => {
+      const tol = 1;
+      if (Math.abs(x - box.x) < tol) return "left";
+      if (Math.abs(x - (box.x + box.width)) < tol) return "right";
+      if (Math.abs(y - box.y) < tol) return "top";
+      if (Math.abs(y - (box.y + box.height)) < tol) return "bottom";
+      return "unknown";
+    };
 
-      if (edge.type === "straight") {
-        // For straight arrows, we ignore the bezier control points and draw a direct line to the end anchor
-        g.lineTo(ex, ey);
-        // We override the angle to perfectly match the straight line trajectory
-        angleInRads = Math.atan2(ey - sy, ex - sx);
-      } else {
-        // Draw the bezier curve using the control points provided by the library
-        g.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
-      }
+    // -------------------------------------------------------------------------
+    // 2. Group Endpoints by (NodeID + Side)
+    // To prevent multiple arrows from snapping to the exact same center pixel 
+    // on a node's edge, we first need to figure out which side they landed on.
+    // We group all connection points (ports) by their Node ID and the specific 
+    // physical side (left, right, top, bottom).
+    // -------------------------------------------------------------------------
+    const portGroups: Record<string, any[]> = {};
+    
+    edgeData.forEach((data, index) => {
+      const [sx, sy, c1x, c1y, c2x, c2y, ex, ey] = data.arrow;
+      const sSide = getSide(sx, sy, data.sourceBox);
+      const eSide = getSide(ex, ey, data.targetBox);
+      
+      const sKey = `${data.sourceNode.id}-${sSide}`;
+      const eKey = `${data.targetNode.id}-${eSide}`;
+      
+      if (!portGroups[sKey]) portGroups[sKey] = [];
+      portGroups[sKey].push({ index, type: 'source', side: sSide, box: data.sourceBox });
+      
+      if (!portGroups[eKey]) portGroups[eKey] = [];
+      portGroups[eKey].push({ index, type: 'target', side: eSide, box: data.targetBox });
+    });
 
-      // Apply the stroke color to the edge path
-      g.stroke({ width: 2, color: 0x9ca3af }); // Tailwind gray-400
+    // -------------------------------------------------------------------------
+    // 3. Apply Distribution Offsets (Anti-entanglement & Spreading)
+    // For every side of a node that has more than 1 connection, we spread 
+    // the connection points evenly along that edge so they don't overlap.
+    // -------------------------------------------------------------------------
+    const offsets = edgeData.map(() => ({ sx: 0, sy: 0, ex: 0, ey: 0 }));
 
-      // Draw arrow head using the same rotation matrix math as above
-      const rotatePoint = (x: number, y: number) => ({
-        x: x * Math.cos(angleInRads) - y * Math.sin(angleInRads),
-        y: x * Math.sin(angleInRads) + y * Math.cos(angleInRads),
+    Object.values(portGroups).forEach((group) => {
+      if (group.length <= 1 || group[0].side === "unknown") return;
+      
+      const side = group[0].side;
+      
+      // ANTI-ENTANGLEMENT SORTING:
+      // To keep lines from crossing each other unnecessarily, we sort the ports 
+      // on this side based on the position of the *other* node they connect to.
+      // E.g., if sorting vertical ports on the left side, we sort them by the 
+      // Y-coordinate of the opposite node. This ensures parallel routing.
+      group.sort((a, b) => {
+        const aData = edgeData[a.index].arrow;
+        const bData = edgeData[b.index].arrow;
+        if (side === 'left' || side === 'right') {
+          // Sort by Y of the OPPOSITE end
+          const aOppY = a.type === 'source' ? aData[7] : aData[1];
+          const bOppY = b.type === 'source' ? bData[7] : bData[1];
+          return aOppY - bOppY;
+        } else {
+          // Sort by X of the OPPOSITE end
+          const aOppX = a.type === 'source' ? aData[6] : aData[0];
+          const bOppX = b.type === 'source' ? bData[6] : bData[0];
+          return aOppX - bOppX;
+        }
       });
 
-      // Here the arrowhead is pushed slightly off-center depending on the curve angle
-      const p1 = rotatePoint(0, -arrowHeadSize);
-      const p2 = rotatePoint(arrowHeadSize * 2, 0);
-      const p3 = rotatePoint(0, arrowHeadSize);
+      // SPREADING:
+      // Now that they are sorted, we space them out evenly from the center.
+      const spacing = 20; // Distance between ports in pixels
+      const totalWidth = (group.length - 1) * spacing;
+      const startOffset = -totalWidth / 2;
 
-      // Draw and fill the triangle
-      g.moveTo(ex + p1.x, ey + p1.y);
-      g.lineTo(ex + p2.x, ey + p2.y);
-      g.lineTo(ex + p3.x, ey + p3.y);
-      g.fill({ color: 0x9ca3af });
+      group.forEach((item, i) => {
+        const offset = startOffset + i * spacing;
+        
+        // If connecting to Left/Right side, spread them vertically (Shift Y)
+        // If connecting to Top/Bottom side, spread them horizontally (Shift X)
+        if (side === 'left' || side === 'right') {
+          if (item.type === 'source') offsets[item.index].sy = offset;
+          else offsets[item.index].ey = offset;
+        } else {
+          if (item.type === 'source') offsets[item.index].sx = offset;
+          else offsets[item.index].ex = offset;
+        }
+      });
+    });
+
+    // 4. Return final coordinates
+    return edgeData.map((data, i) => {
+      const [sx, sy, c1x, c1y, c2x, c2y, ex, ey] = data.arrow;
+      const off = offsets[i];
+      
+      return {
+        ...data,
+        sx: sx + off.sx, sy: sy + off.sy,
+        c1x: c1x + off.sx, c1y: c1y + off.sy,
+        ex: ex + off.ex, ey: ey + off.ey,
+        c2x: c2x + off.ex, c2y: c2y + off.ey,
+      };
     });
   }, []);
+
+  const drawEdgeLines = useCallback((g: Graphics, edges: Edge[], nodes: Node[]) => {
+    g.clear();
+    const paths = calculateEdgePaths(edges, nodes);
+    paths.forEach(p => {
+      g.moveTo(p.sx, p.sy);
+      if (p.edge.type === "straight") {
+        g.lineTo(p.ex, p.ey);
+      } else {
+        g.bezierCurveTo(p.c1x, p.c1y, p.c2x, p.c2y, p.ex, p.ey);
+      }
+      g.stroke({ width: 2, color: 0x9ca3af });
+    });
+  }, [calculateEdgePaths]);
+
+  const drawEdgePoints = useCallback((g: Graphics, edges: Edge[], nodes: Node[]) => {
+    g.clear();
+    const paths = calculateEdgePaths(edges, nodes);
+    paths.forEach(p => {
+      g.circle(p.sx, p.sy, 5);
+      g.fill({ color: 0x9ca3af });
+      
+      g.circle(p.ex, p.ey, 5);
+      g.fill({ color: 0x9ca3af });
+    });
+  }, [calculateEdgePaths]);
 
   const setSceneContainer = useCanvasStore((state) => state.setSceneContainer);
   const containerRef = useRef<any>(null);
@@ -227,10 +235,8 @@ export function SceneRenderer() {
       {/* 
         EDGES LAYER
         Rendered with zIndex=0, so it naturally sits behind the nodes.
-        Because they are in the same sortableContainer as nodes, we can assign 
-        specific edges a higher zIndex if we ever need them to float over a node.
       */}
-      <pixiGraphics zIndex={0} draw={(g) => drawEdges(g, edges, nodes)} />
+      <pixiGraphics zIndex={0} draw={(g) => drawEdgeLines(g, edges, nodes)} />
 
       {/* 
         NODES LAYER 
@@ -244,6 +250,12 @@ export function SceneRenderer() {
           drawNodeBackground={drawNodeBackground}
         />
       ))}
+
+      {/* 
+        EDGE POINTS LAYER
+        Mapped with zIndex=2 so connection ports render on top of nodes
+      */}
+      <pixiGraphics zIndex={2} draw={(g) => drawEdgePoints(g, edges, nodes)} />
     </pixiContainer>
   );
 }

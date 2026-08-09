@@ -9,29 +9,33 @@ export interface ComponentTheme {
 }
 
 export const defaultTheme: ComponentTheme = {
-  backgroundColor: 0x1f2937,
-  textColor: 0xffffff,
-  descriptionColor: 0x9ca3af,
-  badgeColor: 0x6b7280,
-  borderColor: 0x374151,
+  backgroundColor: 0xffffff, // white
+  textColor: 0x1f2937, // gray-800
+  descriptionColor: 0x6b7280, // gray-500
+  badgeColor: 0x9ca3af, // gray-400
+  borderColor: 0xe5e7eb, // gray-200
 };
 
 export const componentThemes: Record<NodeType, ComponentTheme> = {
-  system: {
+  input: {
     ...defaultTheme,
-    backgroundColor: 0x1e40af, // blue-800
+    borderColor: 0xf59e0b, // amber-500 (light orange border)
   },
-  container: {
+  markdown: {
     ...defaultTheme,
-    backgroundColor: 0x166534, // green-800
+    borderColor: 0xf59e0b,
   },
-  component: {
+  agent: {
     ...defaultTheme,
-    backgroundColor: 0x86198f, // fuchsia-800
+    borderColor: 0x3b82f6, // blue-500
   },
-  actor: {
+  reddit: {
     ...defaultTheme,
-    backgroundColor: 0x991b1b, // red-800
+    borderColor: 0xf43f5e, // rose-500
+  },
+  output: {
+    ...defaultTheme,
+    borderColor: 0x10b981, // emerald-500
   },
   custom: defaultTheme,
 };

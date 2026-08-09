@@ -1,20 +1,10 @@
 {
-  "version": "1.1",
-  "canvasState": {
-    "camera": {
-      "x": 0,
-      "y": 0,
-      "zoom": 1
-    }
-  },
-  "templates": [],
   "nodes": [
     {
       "id": "node-1",
-      "type": "system",
-      "name": "Frontend Application",
-      "description": "User facing web application",
-      "technology": "React",
+      "type": "input",
+      "name": "Text Input",
+      "description": "Give me the most trending topics in the React community on Reddit.",
       "parentId": null,
       "position": {
         "x": -200,
@@ -22,39 +12,52 @@
       },
       "dimensions": {
         "width": 250,
-        "height": 120
+        "height": 100
       }
     },
     {
       "id": "node-2",
-      "type": "system",
-      "name": "Backend API",
-      "description": "Core business logic",
-      "technology": "Node.js",
+      "type": "markdown",
+      "name": "Markdown File",
+      "description": "You are a senior React analyst. Summarise the findings as a clean Markdown table.",
       "parentId": null,
       "position": {
-        "x": 200,
-        "y": -125
+        "x": -200,
+        "y": 50
       },
       "dimensions": {
         "width": 250,
-        "height": 120
+        "height": 100
       }
     },
     {
       "id": "node-3",
-      "type": "system",
-      "name": "Database",
-      "description": "Stores user data",
-      "technology": "PostgreSQL",
+      "type": "agent",
+      "name": "AI agent setup",
+      "description": "Runs an LLM with tool calling.",
       "parentId": null,
       "position": {
         "x": 200,
-        "y": 125
+        "y": -37
+      },
+      "dimensions": {
+        "width": 300,
+        "height": 200
+      }
+    },
+    {
+      "id": "node-4",
+      "type": "output",
+      "name": "Formatted Output",
+      "description": "Renders the result as Markdown.",
+      "parentId": null,
+      "position": {
+        "x": 600,
+        "y": -37
       },
       "dimensions": {
         "width": 250,
-        "height": 120
+        "height": 100
       }
     }
   ],
@@ -62,17 +65,23 @@
     {
       "id": "edge-1",
       "sourceId": "node-1",
-      "targetId": "node-2",
-      "description": "Makes API calls to",
-      "technology": "JSON/HTTPS"
+      "targetId": "node-3",
+      "type": "curved",
+      "description": ""
     },
     {
       "id": "edge-2",
       "sourceId": "node-2",
       "targetId": "node-3",
-      "type": "step",
-      "description": "Reads from and writes to",
-      "technology": "TCP/IP"
+      "type": "curved",
+      "description": ""
+    },
+    {
+      "id": "edge-3",
+      "sourceId": "node-3",
+      "targetId": "node-4",
+      "type": "curved",
+      "description": ""
     }
   ]
 }
